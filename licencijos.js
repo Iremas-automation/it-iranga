@@ -22,7 +22,7 @@ const COLS = [T('Tipas','Tipas',CH(TIPAI)), T('Organizacija','Organizacija',CH(O
   T('PriminimasDienomis','Priminti prieš (d.)',{number:{}}), T('Busena','Būsena',CH(BUSENOS)),
   T('Nuoroda','Nuoroda (tiekėjo portalas)',{text:{}}), T('Pastabos','Pastabos',{text:{allowMultipleLines:true}})];
 
-let lics = [], cur = null, filt = '';
+let lics = [], cur = null, filt = '', noDemo = false;
 
 /* ---------- Duomenys ---------- */
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('demoLic1')||'{}'); }catch{ return {}; } }, set(v){ try{ localStorage.setItem('demoLic1', JSON.stringify(v)); }catch{} } };
@@ -31,7 +31,9 @@ const norm = (f, id) => ({id, ...Object.fromEntries(FIELDS.map(k=>[k, f[k] ?? ''
   Kiekis:f.Kiekis===''||f.Kiekis==null?'':Number(f.Kiekis), PriminimasDienomis:Number(f.PriminimasDienomis)||30, AutoPratesimas:!!f.AutoPratesimas, Busena:f.Busena||'Aktyvi'});
 const DB = A.DEMO ? {
   async all(){
-    const base = (await (await fetch('licencijos-demo.json')).json()).licencijos;
+    let base = [];
+    try { const r = await fetch('licencijos-demo.json'); if(r.ok) base = (await r.json()).licencijos || []; } catch {}
+    if(!base.length) noDemo = true;
     const ed = store.get(), map = new Map(base.map(x=>[x.id, x]));
     for(const [id,f] of Object.entries(ed)) f ? map.set(id, {...map.get(id), ...f, id}) : map.delete(id);
     return [...map.values()].map(x=>norm(x, x.id));
@@ -67,6 +69,7 @@ const dfmt = s => s ? new Date(s+'T00:00:00').toLocaleDateString('lt-LT') : '—
 /* ---------- Skydelis ---------- */
 function summary(){
   const c = count(); const el = $('lic-link'); if(!el) return;
+  if(!lics.length){ el.innerHTML = `<b>Licencijos ir sertifikatai</b><span class="note">${noDemo?'testiniai duomenys neįkelti':'įrašų dar nėra'}</span>`; return; }
   el.innerHTML = `<b>Licencijos ir sertifikatai</b><span>${c.exp?`<span class="lb exp">${c.exp} pasibaigę</span> `:''}${c.soon?`<span class="lb soon">${c.soon} laikas pratęsti</span> `:''}${!c.exp&&!c.soon?'viskas galioja':''}</span>`;
 }
 function count(){ const c = {}; for(const l of lics){ const k = kat(l); c[k] = (c[k]||0)+1; } return c; }
@@ -83,6 +86,7 @@ function board(){
       ${orgs.length>1?`<select id="lo" aria-label="Organizacija"><option value="">Visos organizacijos</option>${orgs.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:''}
     </div>
     <label style="font-weight:600;display:flex;gap:8px;align-items:center"><input type="checkbox" id="loff" style="width:auto;min-height:0"> Rodyti nebenaudojamas</label>
+    ${noDemo&&!lics.length?'<p class="note">DEMO režimas: testinių duomenų failas licencijos-demo.json šioje svetainėje neįkeltas. Galite pridėti įrašų patys (jie liks tik šioje naršyklėje).</p>':''}
     <ul class="list" id="lres"></ul>
     <div class="row"><button class="pri" id="lnew">Pridėti naują</button><button id="lback">Atgal</button></div>`;
   for(const b of document.querySelectorAll('.lt')) b.onclick = () => { filt = filt===b.dataset.k ? '' : b.dataset.k; board(); };
