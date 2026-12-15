@@ -10,7 +10,16 @@ const ACT = {
   nurasyti: {type:'Nurašymas', title:'Nurašyti', status:'Laukia nurašymo'}
 };
 const fmt = iso => { if(!iso) return 'data nežinoma'; const d = new Date(iso); return d.toLocaleDateString('lt-LT') + ' ' + d.toLocaleTimeString('lt-LT',{hour:'2-digit',minute:'2-digit'}); };
-let items = [], current = null, action = null, user = '';
+let items = [], current = null, action = null, user = '', TIPAI = {};
+/* Tipas: iš tipai.json (pagal Kodą, paruošta iš inventorizacijos), kitaip spėjamas iš aprašo. */
+const KW = [[/monitor/,'Monitorius'],[/daugiaf|kopijavimo|mfp/,'Multifunkcinis įrenginys'],[/spausd|printer|laserjet|plot/,'Spausdintuvas'],
+  [/doko|dock/,'Doko stotelė'],[/ausin|headset|jabra/,'Ausinės'],[/planšet|plansete|galaxy tab|ipad|tab\b/,'Planšetė'],[/televiz|\btv\b/,'Televizorius'],
+  [/projektor/,'Projektorius'],[/radijo|radiost|motorola/,'Radijo stotelė'],[/naikikl|shredder/,'Dokumentų naikiklis'],
+  [/switch|komutator|modem|maršrutiz|router|mikrotik|tosibox/,'Tinklo įranga'],[/qnap|synology|nas\b|serveris|server/,'Serveris / NAS'],[/ups\b|apc\b/,'UPS / maitinimas'],
+  [/telef|iphone|pixel|galaxy|xperia|samsung/,'Mobilusis telefonas'],[/stacionar|prodesk|optiplex|desktop/,'Stacionarus kompiuteris'],
+  [/komp|latitude|vostro|precision|thinkpad|thinkbook|probook|elitebook|notebook|laptop|zenbook|xps/,'Nešiojamas kompiuteris']];
+const typeOf = it => it.Tipas || TIPAI[it.Kodas] || (KW.find(([r])=>r.test(String(it.Aprasas||'').toLowerCase()))||[,'Kita'])[1];
+async function loadTypes(){ try { const r = await fetch('tipai.json'); if(r.ok) TIPAI = await r.json(); } catch {} }
 
 function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.display='none',3500); }
 function show(v){ for(const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-'+v; $('boot').hidden = true; window.scrollTo(0,0); }
@@ -103,7 +112,8 @@ const DM = {
 const db = DEMO ? DM : SP;
 
 /* ---------- Rodiniai ---------- */
-function li(it){ return `<li data-t="${esc(it.Kodas)}"><div class="t">${esc(it.Kodas)}${it.Org?' · '+esc(it.Org):''} · ${esc(it.Aprasas)}</div><div class="s">${esc(it.InvNr)} · ${esc(it.Atsakingas)} · ${esc(it.Busena)}</div></li>`; }
+function li(it){ const st = it.Busena && it.Busena!=='Naudojamas' ? ` <span class="st ${esc(it.Busena)}">${esc(it.Busena)}</span>` : '';
+  return `<li class="it" data-t="${esc(it.Kodas)}"><div><div class="ty">${esc(typeOf(it))}${st}</div><div class="d">${esc(it.Aprasas)}</div><div class="s">${esc(it.Atsakingas||'—')}${it.Org?' · '+esc(it.Org):''}</div></div><div class="k">${esc(it.Kodas)}</div></li>`; }
 function mv(m, withItem){
   return `<li data-t="${esc(m.Kodas)}"><div class="t">${esc(m.Veiksmas)}${withItem?' · '+esc(m.Kodas):''}</div>
   <div class="s">${m.IsKo||m.Kam?esc(m.IsKo)+' → '+esc(m.Kam||'—'):''}${m.Priezastis?' · '+esc(m.Priezastis):''}</div>
@@ -113,12 +123,18 @@ async function home(){
   show('home'); $('q').value=''; $('res').innerHTML='';
   const orgs=[...new Set(items.map(i=>i.Org).filter(Boolean))].sort(); $('org').hidden = orgs.length<2;
   if($('org').options.length!==orgs.length+1) $('org').innerHTML='<option value="">Visos organizacijos</option>'+orgs.map(o=>`<option>${esc(o)}</option>`).join('');
+  const cnt={}; for(const i of items){ const t=typeOf(i); cnt[t]=(cnt[t]||0)+1; } const types=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  if($('typ').options.length!==types.length+1) $('typ').innerHTML='<option value="">Visi tipai</option>'+types.map(t=>`<option value="${esc(t)}">${esc(t)} (${cnt[t]})</option>`).join('');
+  $('org').value=''; $('typ').value=''; $('cnt').textContent='';
   try { const r = await db.recent(); $('recent').innerHTML = r.length ? r.map(m=>mv(m,true)).join('') : '<li class="note">Judėjimų dar nėra.</li>'; }
   catch(e){ $('recent').innerHTML = `<li class="err">${esc(e.message)}</li>`; }
 }
 function search(q){
-  q = q.trim().toLowerCase(); const o = $('org').value; if(q.length<2 && !o){ $('res').innerHTML=''; return; }
-  const r = items.filter(it=>(!o || it.Org===o) && [it.Kodas,it.Turtas,it.InvNr,it.Aprasas,it.Atsakingas,it.SerijosNr].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,30);
+  q = q.trim().toLowerCase(); const o = $('org').value, ty = $('typ').value; if(q.length<2 && !o && !ty){ $('res').innerHTML=''; $('cnt').textContent=''; return; }
+  const all = items.filter(it=>(!o || it.Org===o) && (!ty || typeOf(it)===ty) && (q.length<2 || [it.Kodas,it.Turtas,it.InvNr,it.Aprasas,it.Atsakingas,it.SerijosNr,typeOf(it)].some(v=>String(v||'').toLowerCase().includes(q))))
+    .sort((a,b)=>typeOf(a).localeCompare(typeOf(b),'lt') || String(a.Atsakingas).localeCompare(String(b.Atsakingas),'lt'));
+  const r = all.slice(0,200);
+  $('cnt').textContent = all.length ? `Rasta: ${all.length}${all.length>r.length?' (rodoma 200)':''}` : '';
   $('res').innerHTML = r.length ? r.map(li).join('') : '<li class="note">Nieko nerasta.</li>';
 }
 function find(code){
@@ -134,10 +150,10 @@ async function openItem(t){
   current = it; show('item');
   const off = it.Busena==='Laukia nurašymo' || it.Busena==='Nurašytas';
   $('v-item').innerHTML = `
-    <p class="note">Įrenginio nr.${it.Org?' · '+esc(it.Org):''}</p><div class="id">${esc(it.Kodas)}</div>
-    <h1 style="font-size:24px;margin-top:10px">${esc(it.Aprasas)}</h1>
+    <p class="note">${esc(it.Kodas)}${it.Org?' · '+esc(it.Org):''}</p><h1 style="margin:4px 0 4px">${esc(typeOf(it))}</h1>
+    <p style="font-size:18px;margin:0 0 14px">${esc(it.Aprasas)}</p>
     <div class="card"><span class="st ${esc(it.Busena)}">${esc(it.Busena)}</span>
-      <dl>${[['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Pirkimo data',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}${it.Pastabos?`<dt>Pastabos</dt><dd>${esc(it.Pastabos)}</dd>`:''}</dl></div>
+      <dl>${[['Įrenginio nr.',it.Kodas],['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Pirkimo data',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}${it.Pastabos?`<dt>Pastabos</dt><dd>${esc(it.Pastabos)}</dd>`:''}</dl></div>
     <div class="acts">
       <button class="pri" data-a="perduoti" ${off?'disabled':''}>Perduoti kitam</button>
       <button data-a="grazinti" ${off||it.Busena==='IT sandėlyje'?'disabled':''}>Grąžinti į IT</button>
@@ -259,7 +275,7 @@ async function makeLists(){
 function route(){ if(location.hash==='#nustatymai'){ show('admin'); $('a-site').textContent = DEMO ? '(DEMO)' : C.siteHost+C.sitePath; } else if(location.hash==='#licencijos') window.LIC?.open(); else if(!$('v-home').hidden || !$('v-admin').hidden || !$('v-lic').hidden) home(); }
 async function ready(){
   $('who').textContent = user; $('logout').hidden = DEMO;
-  try { await db.init(); items = await db.all(); }
+  try { await Promise.all([db.init(), loadTypes()]); items = await db.all(); }
   catch(e){ $('boot').hidden=false; $('boot').innerHTML = `<span class="err">Nepavyko pasiekti duomenų: ${esc(e.message)}</span> <a href="#nustatymai">Nustatymai</a>`; }
   window.LIC?.ready();
   const t = new URLSearchParams(location.search).get('t');
@@ -274,6 +290,7 @@ $('scanstop').onclick = async()=>{ await stopScan(); home(); };
 $('photo').onchange = e => scanPhoto(e.target.files[0]);
 $('q').oninput = e => search(e.target.value);
 $('org').onchange = () => search($('q').value);
+$('typ').onchange = () => search($('q').value);
 $('q').onkeydown = e => { if(e.key==='Enter'){ const it=find(e.target.value); if(it) openItem(it.Kodas); } };
 for(const id of ['res','recent']) $(id).onclick = e => { const l=e.target.closest('li[data-t]'); if(l) openItem(l.dataset.t); };
 $('mform').onsubmit = saveMove;

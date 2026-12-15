@@ -34,6 +34,10 @@ label{display:block;font-weight:600;margin:14px 0 6px}
 .list li{padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .list li:hover{background:var(--card)}
 .list .t{font-weight:700}.list .s{color:var(--mut);font-size:14px}
+.list li.it{display:flex;gap:12px;align-items:flex-start;padding:14px 6px}.list li.it>div:first-child{flex:1}
+.ty{font-size:19px;font-weight:800;line-height:1.2}.ty .st{font-size:12px;padding:1px 8px;vertical-align:middle;margin-left:6px}
+.d{font-size:15px;overflow-wrap:anywhere}.k{color:var(--mut);font-size:13px;white-space:nowrap;padding-top:4px}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}#cnt{margin:10px 0 0}
 .card{background:var(--card);border-radius:16px;padding:16px}
 .id{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.5px}
 dl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:6px 12px;margin:14px 0 0}
@@ -73,12 +77,12 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
     <button class="big pri" id="scan">Skenuoti QR kodą<span>nukreipkite telefono kamerą į lipduką</span></button>
     <p><button id="addnew" style="width:100%">+ Užregistruoti naują įrenginį</button></p>
     <label for="q">Arba ieškokite pagal įrenginio nr., turto nr., inventoriaus nr., aprašą ar darbuotoją</label>
-    <input id="q" type="search" autocomplete="off" placeholder="pvz. IT-00001, 1240000393, 24KOM00480, Dell, Pavardė">
-    <select id="org" aria-label="Organizacija" style="margin-top:10px" hidden></select>
+    <input id="q" type="search" autocomplete="off" placeholder="pvz. monitorius, Dell, Pavardė, IT-00001">
+    <div class="filters"><select id="typ" aria-label="Tipas"></select><select id="org" aria-label="Organizacija" hidden></select></div>
+    <p id="cnt" class="note"></p>
     <ul class="list" id="res"></ul>
-    <a href="#licencijos" id="lic-link" class="card"><b>Licencijos ir sertifikatai</b><span class="note">Kraunama…</span></a>
-    <h2>Paskutiniai judėjimai</h2>
-    <ul class="list" id="recent"><li class="note">Kraunama…</li></ul>
+    <details style="margin-top:28px"><summary class="note">Paskutiniai judėjimai</summary>
+    <ul class="list" id="recent"><li class="note">Kraunama…</li></ul></details>
     <p class="note" id="admin-link"><a href="#nustatymai">Nustatymai</a></p>
   </section>
 
@@ -139,10 +143,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 </main>
 <div id="toast" role="status"></div>
 
-<script src="config.js?v=1797332845"></script>
+<script src="config.js?v=1797334080"></script>
 <script src="lib/msal-browser.min.js"></script>
 <script src="lib/html5-qrcode.min.js"></script>
-<script src="app.js?v=1797332845"></script>
-<script src="licencijos.js?v=1797332845"></script>
+<script src="app.js?v=1797334080"></script>
 </body>
 </html>
