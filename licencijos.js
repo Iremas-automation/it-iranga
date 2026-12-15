@@ -11,16 +11,16 @@ const BUSENOS = ['Aktyvi','Nebenaudojama'];
 const DAY = 86400000;
 const FIELDS = ['Title','Tipas','Organizacija','Tiekejas','Kiekis','PriskirtaKam','IsigijimoData','GaliojaIki','AutoPratesimas','Kaina','MokejimoPeriodas','AtsakingasTekstas','PriminimasDienomis','Nuoroda','Pastabos','Busena'];
 
-/* SharePoint stulpeliai (tas pats kaip /licencijos/sukurti_sarasa.ps1) */
-const T = (name, displayName, type, extra={}) => ({name, displayName, ...type, ...extra});
-const CH = c => ({choice:{choices:c}});
-const COLS = [T('Tipas','Tipas',CH(TIPAI)), T('Organizacija','Organizacija',CH(ORGS)), T('Tiekejas','Tiekėjas',{text:{}}),
-  T('Kiekis','Kiekis (vietų)',{number:{}}), T('PriskirtaKam','Kam priskirta',{text:{}}),
-  T('IsigijimoData','Įsigijimo data',{dateTime:{format:'dateOnly'}}), T('GaliojaIki','Galioja iki',{dateTime:{format:'dateOnly'}},{indexed:true}),
-  T('AutoPratesimas','Pratęsiama automatiškai',{boolean:{}}), T('Kaina','Kaina, EUR',{number:{}}), T('MokejimoPeriodas','Mokėjimo periodas',CH(PERIODAI)),
-  T('Atsakingas','Atsakingas',{personOrGroup:{}}), T('AtsakingasTekstas','Atsakingas (tekstu)',{text:{}}),
-  T('PriminimasDienomis','Priminti prieš (d.)',{number:{}}), T('Busena','Būsena',CH(BUSENOS)),
-  T('Nuoroda','Nuoroda (tiekėjo portalas)',{text:{}}), T('Pastabos','Pastabos',{text:{allowMultipleLines:true}})];
+/* SharePoint stulpeliai (tas pats kaip /licencijos/sukurti_sarasa.ps1), CAML XML SharePoint REST API */
+const X = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F = (name, disp, type, extra='') => `<Field Type="${type}" Name="${name}" StaticName="${name}" DisplayName="${X(disp)}" ${extra}/>`;
+const CHX = (name, disp, ch) => `<Field Type="Choice" Name="${name}" StaticName="${name}" DisplayName="${X(disp)}" Format="Dropdown"><CHOICES>${ch.map(c=>`<CHOICE>${X(c)}</CHOICE>`).join('')}</CHOICES></Field>`;
+const COLS = [CHX('Tipas','Tipas',TIPAI), CHX('Organizacija','Organizacija',ORGS), F('Tiekejas','Tiekėjas','Text'),
+  F('Kiekis','Kiekis (vietų)','Number'), F('PriskirtaKam','Kam priskirta','Text'),
+  F('IsigijimoData','Įsigijimo data','DateTime','Format="DateOnly"'), F('GaliojaIki','Galioja iki','DateTime','Format="DateOnly" Indexed="TRUE"'),
+  F('AutoPratesimas','Pratęsiama automatiškai','Boolean'), F('Kaina','Kaina, EUR','Number'), CHX('MokejimoPeriodas','Mokėjimo periodas',PERIODAI),
+  F('AtsakingasTekstas','Atsakingas','Text'), F('PriminimasDienomis','Priminti prieš (d.)','Number'), CHX('Busena','Būsena',BUSENOS),
+  F('Nuoroda','Nuoroda (tiekėjo portalas)','Text'), F('Pastabos','Pastabos','Note')];
 
 let lics = [], cur = null, filt = '', noDemo = false;
 
@@ -41,12 +41,15 @@ const DB = A.DEMO ? {
   async save(id, f){ const ed = store.get(); id = id || 'N'+Date.now(); ed[id] = f; store.set(ed); return id; }
 } : {
   L(){ return A.SP.L(LIST); },
-  async all(){ return (await A.pages(this.L()+'?$expand=fields&$top=999')).map(x=>norm(x.fields, x.id)); },
+  async all(){
+    await A.SP.loadCols(LIST).catch(()=>{});
+    return (await A.pages(this.L()+'?$top=5000')).map(x=>norm(A.SP.read(LIST, x), String(x.Id)));
+  },
   async save(id, f){
-    const body = {...f, IsigijimoData:f.IsigijimoData?f.IsigijimoData+'T00:00:00Z':null, GaliojaIki:f.GaliojaIki?f.GaliojaIki+'T00:00:00Z':null,
-      Kiekis:f.Kiekis===''?null:Number(f.Kiekis), Kaina:f.Kaina===''?null:Number(f.Kaina)};
-    if(id){ await A.g(this.L()+`/${id}/fields`, {method:'PATCH', body:JSON.stringify(body)}); return id; }
-    return (await A.g(this.L(), {method:'POST', body:JSON.stringify({fields:body})})).id;
+    const body = A.SP.only(LIST, {...f, IsigijimoData:f.IsigijimoData?f.IsigijimoData+'T00:00:00Z':null, GaliojaIki:f.GaliojaIki?f.GaliojaIki+'T00:00:00Z':null,
+      Kiekis:f.Kiekis===''?null:Number(f.Kiekis), Kaina:f.Kaina===''?null:Number(f.Kaina)});
+    if(id){ await A.sp(this.L()+`(${id})`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify(body)}); return id; }
+    return String((await A.sp(this.L(), {method:'POST', body:JSON.stringify(body)})).Id);
   }
 };
 
@@ -160,13 +163,14 @@ function confirmNoDate(){ if(cur._noDateOk) return true; cur._noDateOk = true; $
 /* ---------- Nustatymai: sąrašo sukūrimas ---------- */
 async function makeList(log){
   if(A.DEMO){ log('DEMO režime SharePoint nenaudojamas.'); return; }
-  const ls = await A.g(`/sites/${A.siteId}/lists?$select=id,displayName`);
-  if(ls.value.some(l=>l.displayName===LIST)){ log(`Sąrašas „${LIST}“ jau yra.`); return; }
+  const ls = await A.sp(`/lists?$select=Id,Title&$filter=Hidden eq false`);
+  if(ls.value.some(l=>l.Title===LIST)){ log(`Sąrašas „${LIST}“ jau yra.`); return; }
   log(`Kuriamas „${LIST}“…`);
-  const l = await A.g(`/sites/${A.siteId}/lists`, {method:'POST', body:JSON.stringify({displayName:LIST, list:{template:'genericList'}, columns:COLS})}, ['Sites.Manage.All']);
-  try { const cs = await A.g(`/sites/${A.siteId}/lists/${l.id}/columns`, {}, ['Sites.Manage.All']); const ti = cs.value.find(c=>c.name==='Title');
-    await A.g(`/sites/${A.siteId}/lists/${l.id}/columns/${ti.id}`, {method:'PATCH', body:JSON.stringify({displayName:'Pavadinimas'})}, ['Sites.Manage.All']); } catch {}
-  await A.SP.init();
+  const l = await A.sp('/lists', {method:'POST', body:JSON.stringify({Title:LIST, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
+  for(const xml of COLS) await A.sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
+  try { await A.sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Pavadinimas'})}); } catch {}
+  await A.SP.init(); await A.SP.loadCols(LIST);
+  loaded = null; lics = []; summary();
   log(`Sąrašas „${LIST}“ sukurtas.`);
 }
 function adminUI(){
@@ -199,7 +203,7 @@ document.head.appendChild(css);
 let loaded = null;
 async function load(){
   try { lics = await DB.all(); }
-  catch(e){ lics = []; const el = $('lic-link'); if(el) el.innerHTML = `<b>Licencijos ir sertifikatai</b><span class="note">${esc(String(e.message).includes('Nerastas')?'sąrašas dar nesukurtas':e.message)}</span>`; throw e; }
+  catch(e){ lics = []; const el = $('lic-link'); if(el) el.innerHTML = `<b>Licencijos ir sertifikatai</b><span class="note">${esc(String(e.message).includes('nėra sąrašo')?'sąrašas dar nesukurtas (Nustatymai)':e.message)}</span>`; throw e; }
   summary();
 }
 window.LIC = {
