@@ -79,7 +79,7 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
     <a href="#licencijos" id="lic-link" class="card"><b>Licencijos ir sertifikatai</b><span class="note">Kraunama…</span></a>
     <h2>Paskutiniai judėjimai</h2>
     <ul class="list" id="recent"><li class="note">Kraunama…</li></ul>
-    <p class="note" id="admin-link"><a href="#nustatymai">Nustatymai ir duomenų importas</a></p>
+    <p class="note" id="admin-link"><a href="#nustatymai">Nustatymai</a></p>
   </section>
 
   <section id="v-scan" hidden>
@@ -130,12 +130,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   <section id="v-admin" hidden>
     <h1>Nustatymai</h1>
     <p>Vienkartiniai paruošimo veiksmai. Reikia SharePoint svetainės savininko teisių.</p>
-    <h2>1. Sukurti SharePoint sąrašus</h2>
-    <p class="note">Sukuria sąrašus „Iranga“ ir „Judejimai“ su reikiamais stulpeliais svetainėje <span id="a-site"></span>.</p>
-    <button id="mklists">Sukurti sąrašus</button>
-    <h2>2. Importuoti įrangą</h2>
-    <p class="note">Pasirinkite failą Importas_SharePoint_Iranga.csv. Esami įrašai su tuo pačiu turto nr. praleidžiami. Judėjimų istorijos importas: kol kas per PowerShell skriptą.</p>
-    <input type="file" id="csv" accept=".csv,text/csv">
+    <h2>Judėjimų sąrašas</h2>
+    <p class="note">Įrangos sąrašas jau yra svetainėje <span id="a-site"></span>. Jei sąrašo „Judejimai“ dar nėra, šis mygtukas jį sukurs su reikiamais stulpeliais.</p>
+    <button id="mklists">Sukurti „Judejimai“ sąrašą</button>
     <p id="a-log" class="note"></p>
     <p><a href="#">Atgal</a></p>
   </section>

@@ -27,59 +27,59 @@ const normMove = (f, created, by) => ({Kodas:f.Kodas, Turtas:f.Turtas, Veiksmas:
   Priezastis:f.Priezastis, when:f.JudejimoData || created || '', Atliko:by || f.Atliko || ''});
 const byWhen = (a,b) => String(b.when).localeCompare(String(a.when));
 
-/* ---------- Duomenų sluoksnis: SharePoint per Microsoft Graph ---------- */
-const GRAPH = 'https://graph.microsoft.com/v1.0';
-const SCOPES = ['Sites.ReadWrite.All','User.Read'];
-let msalApp, siteId, listIds = {}, cols = {};
+/* ---------- Duomenų sluoksnis: SharePoint REST API (deleguotos SharePoint teisės AllSites.Read/Write) ---------- */
+const SPROOT = `https://${C.siteHost}`;
+const WEB = SPROOT + C.sitePath + '/_api/web';
+const SCOPES = [`${SPROOT}/AllSites.Write`];
+let msalApp, listIds = {}, cols = {};
+const q = v => String(v).replace(/'/g,"''");
 
 async function token(scopes = SCOPES){
   const account = msalApp.getActiveAccount();
   try { return (await msalApp.acquireTokenSilent({scopes, account})).accessToken; }
   catch(e){ await msalApp.acquireTokenRedirect({scopes, account}); throw e; }
 }
-async function g(path, opt = {}, scopes){
-  const url = path.startsWith('http') ? path : GRAPH + path;
-  const r = await fetch(url, {...opt, headers:{Authorization:'Bearer '+await token(scopes), 'Content-Type':'application/json',
-    Prefer:'HonorNonIndexedQueriesWarningMayFailRandomly', ...(opt.headers||{})}});
-  if(!r.ok){ let m = r.status+''; try{ m += ' '+(await r.json()).error.message; }catch{} throw new Error(m); }
-  return r.status === 204 ? null : r.json();
+/* sp('/lists?...') -> JSON (odata=nometadata). Kelias santykinis nuo .../_api/web arba pilnas URL. */
+async function sp(path, opt = {}){
+  const url = path.startsWith('http') ? path : WEB + path;
+  const r = await fetch(url, {...opt, headers:{Authorization:'Bearer '+await token(), Accept:'application/json;odata=nometadata',
+    'Content-Type':'application/json;odata=nometadata', ...(opt.headers||{})}});
+  if(!r.ok){ let m = r.status+''; try{ const j = await r.json(); m += ' '+(j['odata.error']?.message?.value || j.error?.message?.value || j.error?.message || ''); }catch{} throw new Error(m); }
+  if(r.status === 204) return null; const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-async function pages(path){ let out=[], next=path; while(next){ const r=await g(next); out=out.concat(r.value); next=r['@odata.nextLink']; } return out; }
-const spMove = x => normMove(SP.read(C.movementsList, x.fields), x.createdDateTime, x.createdBy?.user?.displayName);
+async function pages(path){ let out=[], next=path; while(next){ const r=await sp(next); out=out.concat(r.value); next=r['odata.nextLink']; } return out; }
+const spMove = x => normMove(SP.read(C.movementsList, x), x.Created, x.Author?.Title);
 
 const SP = {
   async init(){
-    siteId = (await g(`/sites/${C.siteHost}:${C.sitePath}`)).id;
-    const ls = await g(`/sites/${siteId}/lists?$select=id,name,displayName`);
-    for(const l of ls.value){ listIds[l.displayName] = l.id; listIds[l.name] = l.id; }
-    for(const n of [C.equipmentList, C.movementsList]) if(listIds[n]){ try { const v = (await g(`/sites/${siteId}/lists/${listIds[n]}/columns?$select=name,displayName`)).value;
-      cols[n] = {names:new Set(v.map(c=>c.name)), byDisp:new Map(v.map(c=>[c.displayName,c.name])), list:v}; } catch {} }
+    const ls = await sp(`/lists?$select=Id,Title&$filter=Hidden eq false`);
+    for(const l of ls.value) listIds[l.Title] = l.Id;
+    for(const n of [C.equipmentList, C.movementsList]) if(listIds[n]) await this.loadCols(n);
+  },
+  async loadCols(n){
+    const v = (await sp(`/lists(guid'${listIds[n]}')/fields?$select=InternalName,Title&$filter=Hidden eq false`)).value;
+    cols[n] = {names:new Set(v.map(c=>c.InternalName)), byDisp:new Map(v.map(c=>[c.Title,c.InternalName])), list:v.map(c=>({name:c.InternalName, displayName:c.Title}))};
   },
   /* Sąrašai, sukurti „From Excel“, turi vidinius vardus field_1, field_2…: stulpelius atpažįstame ir pagal rodomą pavadinimą. */
   col(n, k){ const c = cols[n]; if(!c) return k; return c.names.has(k) ? k : c.byDisp.get(k); },
   read(n, f){ const c = cols[n]; if(!c) return f; const o = {...f}; for(const x of c.list) if(f[x.name]!==undefined && x.displayName!==x.name && o[x.displayName]===undefined) o[x.displayName] = f[x.name]; return o; },
   only(n, f){ const c = cols[n]; if(!c) return f; const has = k => !!this.col(n,k);
     return Object.fromEntries(Object.entries(f).filter(([k])=>has(k) && !(k==='Atsakingas' && has('AtsakingasTekstas')) && !(k==='Komentarai' && has('Busena'))).map(([k,v])=>[this.col(n,k),v])); },
-  L(name){ const id = listIds[name]; if(!id) throw new Error(`Nerastas SharePoint sąrašas „${name}“. Atidarykite Nustatymus.`); return `/sites/${siteId}/lists/${id}/items`; },
-  async all(){ return (await pages(this.L(C.equipmentList)+'?$expand=fields&$top=999')).map(x=>{ const f = this.read(C.equipmentList, x.fields); return normItem({...f, Kodas:f.Kodas || f.Title}, x.id); }); },
+  L(name){ const id = listIds[name]; if(!id) throw new Error(`SharePoint svetainėje nėra sąrašo „${name}“. Sukurkite jį (žr. Nustatymai).`); return `/lists(guid'${id}')/items`; },
+  async all(){ return (await pages(this.L(C.equipmentList)+'?$top=5000')).map(x=>{ const f = this.read(C.equipmentList, x); return normItem({...f, Kodas:f.Kodas || f.Title}, String(x.Id)); }); },
   async history(t){
-    const r = await pages(this.L(C.movementsList)+`?$expand=fields&$filter=fields/${this.col(C.movementsList,'Kodas')||'Kodas'} eq '${t.replace(/'/g,"''")}'&$top=200`);
+    const r = await pages(this.L(C.movementsList)+`?$select=*,Author/Title&$expand=Author&$filter=${this.col(C.movementsList,'Kodas')||'Kodas'} eq '${q(t)}'&$top=500`);
     return r.map(spMove).sort(byWhen);
   },
-  async recent(){
-    let r;
-    try { r = (await g(this.L(C.movementsList)+'?$expand=fields&$orderby=createdDateTime desc&$top=10')).value; }
-    catch { r = await pages(this.L(C.movementsList)+'?$expand=fields&$top=999'); }
-    return r.map(spMove).sort(byWhen).slice(0,10);
-  },
+  async recent(){ return (await sp(this.L(C.movementsList)+'?$select=*,Author/Title&$expand=Author&$orderby=Created desc&$top=10')).value.map(spMove).sort(byWhen); },
   async move(it, m, eq){
-    await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:this.only(C.movementsList, m)})});
-    await g(this.L(C.equipmentList)+`/${it.id}/fields`, {method:'PATCH', body:JSON.stringify(this.only(C.equipmentList, eq))});
+    await sp(this.L(C.movementsList), {method:'POST', body:JSON.stringify(this.only(C.movementsList, m))});
+    await sp(this.L(C.equipmentList)+`(${it.id})`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify(this.only(C.equipmentList, eq))});
   },
   async add(f, m){
-    const r = await g(this.L(C.equipmentList), {method:'POST', body:JSON.stringify({fields:this.only(C.equipmentList, f)})});
-    await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:this.only(C.movementsList, m)})});
-    return r.id;
+    const r = await sp(this.L(C.equipmentList), {method:'POST', body:JSON.stringify(this.only(C.equipmentList, f))});
+    await sp(this.L(C.movementsList), {method:'POST', body:JSON.stringify(this.only(C.movementsList, m))});
+    return String(r.Id);
   }
 };
 
@@ -231,69 +231,27 @@ async function scanPhoto(f){
   $('photo').value='';
 }
 
-/* ---------- Nustatymai: sąrašų sukūrimas ir importas ---------- */
-const MANAGE = ['Sites.Manage.All'];
-const T = (name, displayName, type, extra={}) => ({name, displayName, ...type, ...extra});
-const CH = c => ({choice:{choices:c}});
-const COLS = { // tas pats kaip /sharepoint/sukurti_sarasus.ps1
-  eq: [T('Turtas','Turto nr. (apskaitos)',{text:{}},{indexed:true}), T('Organizacija','Organizacija',CH(['Iremas','Letenerga','Projektų centras'])), T('Aprasas','Aprašas',{text:{}}), T('TurtoKlase','Turto klasė',{text:{}}), T('KastuCentras','Kaštų centras',{text:{}}), T('DarbuotojoNr','Darbuotojo nr.',{text:{}}),
-       T('Tipas','Tipas',CH(['Nešiojamas kompiuteris','Stacionarus kompiuteris','Kompiuteris','Monitorius','Doko stotelė','Mobilusis telefonas','Stacionarus telefonas','Planšetė','Spausdintuvas','Multifunkcinis įrenginys','Dokumentų naikiklis','Laminavimo aparatas','Radijo stotelė','Ausinės','UPS / maitinimas','Prieigos kontrolė','Tinklo įranga','Serveris / NAS','Vaizdo / garso įranga','Televizorius','Projektorius','Aplinkos stebėjimo įranga','Kita'])),
-       T('TurtoRusis','Turto rūšis',CH(['Ilgalaikis turtas','Smulkus inventorius'])), T('InvNr','Inventoriaus nr.',{text:{}}), T('SerijosNr','Serijos nr.',{text:{}}),
-       T('Atsakingas','Atsakingas',{personOrGroup:{}}), T('AtsakingasTekstas','Atsakingas (tekstu)',{text:{}}), T('Kiekis','Kiekis',{number:{}}),
-       T('Busena','Būsena',CH(STATUS)), T('Vieta','Vieta',{text:{}}), T('KapitalizacijosData','Kapitalizacijos data',{dateTime:{format:'dateOnly'}}),
-       T('NurasymoPriezastis','Nurašymo priežastis',{text:{}}), T('PaskutineInventorizacija','Paskutinė inventorizacija',{text:{}}), T('Pastabos','Pastabos',{text:{allowMultipleLines:true}})],
-  mv: [T('Kodas','Kodas',{text:{}},{indexed:true}), T('Turtas','Turto nr.',{text:{}}), T('Organizacija','Organizacija',CH(['Iremas','Letenerga','Projektų centras'])), T('Aprasas','Aprašas',{text:{}}), T('InvNr','Inventoriaus nr.',{text:{}}),
-       T('JudejimoTipas','Judėjimo tipas',CH(['Perdavimas','Nurašymas','Grąžinimas į sandėlį','Kita'])),
-       T('AnkstesnisAtsakingas','Ankstesnis atsakingas',{personOrGroup:{}}), T('AnkstesnisAtsakingasTekstas','Ankstesnis atsakingas (tekstu)',{text:{}}),
-       T('NaujasAtsakingas','Naujas atsakingas',{personOrGroup:{}}), T('NaujasAtsakingasTekstas','Naujas atsakingas (tekstu)',{text:{}}),
-       T('JudejimoData','Judėjimo data',{dateTime:{}}), T('Priezastis','Priežastis',{text:{allowMultipleLines:true}}),
-       T('PranestaBuhalterijai','Pranešta buhalterijai',{boolean:{}}), T('PranesimoLaikas','Pranešimo laikas',{dateTime:{}})]
-};
+/* ---------- Nustatymai: trūkstamo „Judejimai“ sąrašo sukūrimas ---------- */
+const X = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F = (name, disp, type, extra='') => `<Field Type="${type}" Name="${name}" StaticName="${name}" DisplayName="${X(disp)}" ${extra}/>`;
+const CHX = (name, disp, ch) => `<Field Type="Choice" Name="${name}" StaticName="${name}" DisplayName="${X(disp)}" Format="Dropdown"><CHOICES>${ch.map(c=>`<CHOICE>${X(c)}</CHOICE>`).join('')}</CHOICES></Field>`;
+const MV_FIELDS = [F('Kodas','Kodas','Text','Indexed="TRUE"'), F('Turtas','Turto nr.','Text'), F('Organizacija','Organizacija','Text'), F('Aprasas','Aprašas','Text'),
+  CHX('JudejimoTipas','Judėjimo tipas',['Perdavimas','Nurašymas','Grąžinimas į sandėlį','Kita']),
+  F('AnkstesnisAtsakingasTekstas','Ankstesnis atsakingas','Text'), F('NaujasAtsakingasTekstas','Naujas atsakingas','Text'),
+  F('JudejimoData','Judėjimo data','DateTime','Format="DateTime"'), F('Priezastis','Priežastis','Note'),
+  F('PranestaBuhalterijai','Pranešta buhalterijai','Boolean'), F('PranesimoLaikas','Pranešimo laikas','DateTime','Format="DateTime"')];
 const alog = t => { $('a-log').textContent = t; };
 async function makeLists(){
   if(DEMO){ alog('DEMO režime SharePoint nenaudojamas.'); return; }
-  for(const [name,cols] of [[C.equipmentList,COLS.eq],[C.movementsList,COLS.mv]]){
-    if(listIds[name]){ alog(`Sąrašas „${name}“ jau yra.`); continue; }
-    alog(`Kuriamas „${name}“…`);
-    const l = await g(`/sites/${siteId}/lists`, {method:'POST', body:JSON.stringify({displayName:name, list:{template:'genericList'},
-      columns: cols})}, MANAGE);
-    listIds[name] = l.id;
-    try { const cs = await g(`/sites/${siteId}/lists/${l.id}/columns`, {}, MANAGE); const ti = cs.value.find(c=>c.name==='Title');
-      await g(`/sites/${siteId}/lists/${l.id}/columns/${ti.id}`, {method:'PATCH', body:JSON.stringify(name===C.equipmentList?{displayName:'Kodas', indexed:true, enforceUniqueValues:true}:{displayName:'Nr.'})}, MANAGE); } catch {}
-  }
-  alog('Sąrašai paruošti. Dabar importuokite įrangą.');
-}
-function parseCSV(s){
-  s = s.replace(/^﻿/,''); const rows=[]; let row=[], f='', q=false;
-  for(let i=0;i<s.length;i++){ const c=s[i];
-    if(q){ if(c==='"'){ if(s[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
-    else if(c==='"') q=true; else if(c===sep){ row.push(f); f=''; }
-    else if(c==='\n'){ row.push(f.replace(/\r$/,'')); rows.push(row); row=[]; f=''; } else f+=c; }
-  if(f||row.length){ row.push(f); rows.push(row); }
-  const h = rows.shift(); return rows.filter(r=>r.length===h.length).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]])));
-}
-async function importCSV(file){
-  if(!file) return; if(DEMO){ alog('DEMO režime importas nevykdomas.'); return; }
-  try {
-    const rows = parseCSV(await file.text()); const have = new Set((await SP.all()).map(i=>i.Kodas));
-    const tid = r => r['Title (Kodas)'] || r.Kodas;
-    const todo = rows.filter(r=>tid(r) && !have.has(tid(r))); const path = SP.L(C.equipmentList).replace(/^\//,'');
-    const V = v => v ? v : undefined;
-    let done = 0;
-    for(let i=0;i<todo.length;i+=20){
-      const reqs = todo.slice(i,i+20).map((r,k)=>({id:String(k+1), method:'POST', url:'/'+path, headers:{'Content-Type':'application/json'},
-        body:{fields:JSON.parse(JSON.stringify({Title:tid(r), Turtas:V(r.Turtas), Organizacija:V(r.Organizacija), TurtoKlase:V(r.TurtoKlase), KastuCentras:V(r.KastuCentras), DarbuotojoNr:V(r.DarbuotojoNr), Aprasas:V(r.Aprasas), Tipas:V(r.Tipas), TurtoRusis:V(r.TurtoRusis), InvNr:V(r.InvNr), SerijosNr:V(r.SerijosNr),
-          AtsakingasTekstas:V(r.Atsakingas), Kiekis:Number(r.Kiekis)||1, Busena:r.Busena, NurasymoPriezastis:V(r.NurasymoPriezastis),
-          PaskutineInventorizacija:V(r.PaskutineInventorizacija), Pastabos:V(r.Pastabos),
-          KapitalizacijosData:r.KapitalizacijosData ? r.KapitalizacijosData+'T00:00:00Z' : undefined}))}}));
-      const res = await g('/$batch', {method:'POST', body:JSON.stringify({requests:reqs})});
-      const bad = res.responses.filter(x=>x.status>=300);
-      if(bad.length) throw new Error(`${bad.length} įrašų nepavyko (pvz. ${bad[0].status} ${bad[0].body?.error?.message||''})`);
-      done += reqs.length; alog(`Importuota ${done} iš ${todo.length}…`);
-    }
-    alog(`Baigta: importuota ${done}, praleista (jau buvo) ${rows.length-todo.length}.`);
-    items = await db.all();
-  } catch(e){ alog('Klaida: '+e.message); }
+  if(!listIds[C.equipmentList]) alog(`Įrangos sąrašo „${C.equipmentList}“ nėra: sukurkite jį SharePoint iš Excel.`);
+  if(listIds[C.movementsList]){ alog(`Sąrašas „${C.movementsList}“ jau yra.`); return; }
+  alog(`Kuriamas „${C.movementsList}“…`);
+  const l = await sp('/lists', {method:'POST', body:JSON.stringify({Title:C.movementsList, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
+  listIds[C.movementsList] = l.Id;
+  for(const xml of MV_FIELDS) await sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
+  try { await sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Nr', Required:false})}); } catch {}
+  await SP.loadCols(C.movementsList);
+  alog(`Sąrašas „${C.movementsList}“ sukurtas.`);
 }
 
 /* ---------- Paleidimas ---------- */
@@ -320,10 +278,9 @@ for(const id of ['res','recent']) $(id).onclick = e => { const l=e.target.closes
 $('mform').onsubmit = saveMove;
 $('mcancel').onclick = () => openItem(current.Kodas);
 $('mklists').onclick = () => makeLists().catch(e=>alog('Klaida: '+e.message));
-$('csv').onchange = e => importCSV(e.target.files[0]);
 window.addEventListener('hashchange', route);
 /* Licencijų skydeliui (licencijos.js) */
-window.APP = {DEMO, g, pages, show, esc, toast, SP, get siteId(){ return siteId; }};
+window.APP = {DEMO, sp, pages, show, esc, toast, SP, WEB};
 
 if(DEMO){ $('demo').hidden=false; user='Demo vartotojas'; ready(); }
 else {

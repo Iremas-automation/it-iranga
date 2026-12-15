@@ -1,6 +1,6 @@
 # IT įrangos sekimo programa (pirma versija)
 
-Paprastas web puslapis telefonui ir kompiuteriui. Prisijungiama įmonės Microsoft paskyra, duomenys skaitomi ir rašomi tiesiai į SharePoint sąrašus `Iranga` ir `Judejimai` (per Microsoft Graph). Jokio atskiro serverio ar duomenų bazės nėra.
+Paprastas web puslapis telefonui ir kompiuteriui. Prisijungiama įmonės Microsoft paskyra, duomenys skaitomi ir rašomi tiesiai į SharePoint sąrašus `Iranga` ir `Judejimai` (per SharePoint REST API). Jokio atskiro serverio ar duomenų bazės nėra.
 
 ## Ką moka
 - Prisijungimas su Microsoft 365 paskyra (Entra ID).
@@ -20,7 +20,7 @@ Paprastas web puslapis telefonui ir kompiuteriui. Prisijungiama įmonės Microso
 
 ## Diegimas (apie 30 min., reikia M365 administratoriaus)
 1. **Programos registracija.** Entra ID → App registrations → New registration. Pavadinimas „IT įrangos sekimas“, „Accounts in this organizational directory only“. Platform: **Single-page application**, Redirect URI = programos adresas (pvz. `https://it-iranga.imone.lt/`).
-2. **Teisės.** API permissions → Microsoft Graph → Delegated: `User.Read`, `Sites.ReadWrite.All`, `Sites.Manage.All` (tik sąrašų sukūrimui). Grant admin consent. Vartotojas mato tik tai, ką jam leidžia SharePoint svetainės teisės, todėl prieigą valdote svetainės nariais.
+2. **Teisės.** API permissions → SharePoint → Delegated: `AllSites.Read`, `AllSites.Write`. Grant admin consent. Vartotojas mato tik tai, ką jam leidžia SharePoint svetainės teisės, todėl prieigą valdote svetainės nariais.
 3. **config.js.** Įrašykite `clientId`, `tenantId`, `siteHost`, `sitePath`.
 4. **Talpinimas.** Reikia HTTPS adreso (kamera veikia tik per HTTPS). Paprasčiausi variantai: Azure Static Web Apps (Free) arba GitHub Pages. Įkelkite `index.html`, `app.js`, `config.js`, `lib/`.
 5. **Sąrašai.** Atsidarykite programą, `#nustatymai` → „Sukurti sąrašus“ → pasirinkite CSV. Arba paleiskite `sharepoint/sukurti_sarasus.ps1`.
