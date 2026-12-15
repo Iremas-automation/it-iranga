@@ -89,23 +89,27 @@ const SP = {
     const r = await sp(this.L(C.equipmentList), {method:'POST', body:JSON.stringify(this.only(C.equipmentList, f))});
     await sp(this.L(C.movementsList), {method:'POST', body:JSON.stringify(this.only(C.movementsList, m))});
     return String(r.Id);
-  }
+  },
+  async comment(it, eq){ await sp(this.L(C.equipmentList)+`(${it.id})`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify(this.only(C.equipmentList, eq))}); }
 };
 
 /* ---------- DEMO: duomenys iš demo-data.json, nauji judėjimai tik šioje naršyklėje ---------- */
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('demoMoves2')||'[]'); }catch{ return []; } }, set(v){ try{ localStorage.setItem('demoMoves2', JSON.stringify(v)); }catch{} } };
 let demo;
+const kom = { get(){ try{ return JSON.parse(localStorage.getItem('demoKom')||'{}'); }catch{ return {}; } }, set(v){ try{ localStorage.setItem('demoKom', JSON.stringify(v)); }catch{} } };
 const newStore = { get(){ try{ return JSON.parse(localStorage.getItem('demoNew')||'[]'); }catch{ return []; } }, set(v){ try{ localStorage.setItem('demoNew', JSON.stringify(v)); }catch{} } };
 const DM = {
   async init(){ const r = await fetch('demo-data.json'); if(!r.ok) throw new Error('programa dar nesukonfigūruota: įrašykite clientId ir tenantId faile config.js (žr. README)'); demo = await r.json(); },
   async all(){
     const map = Object.fromEntries([...demo.iranga, ...newStore.get()].map((x,i)=>[x.Kodas, normItem(x, String(i))]));
     for(const m of store.get().slice().reverse()){ const it = map[m.f.Kodas]; if(it){ it.Atsakingas = m.eq.AtsakingasTekstas; it.Busena = m.eq.Busena; it.Komentarai = m.eq.Komentarai; if(m.eq.NurasymoPriezastis) it.NurasymoPriezastis = m.eq.NurasymoPriezastis; } }
+    for(const [k,v] of Object.entries(kom.get())) if(map[k]) map[k].Pastabos = v;
     return Object.values(map);
   },
   moves(){ return [...store.get().map(m=>normMove(m.f, m.when, user)), ...demo.judejimai.map(f=>normMove(f))]; },
   async history(t){ return this.moves().filter(m=>m.Kodas===t).sort(byWhen); },
   async recent(){ return store.get().map(m=>normMove(m.f, m.when, user)).slice(0,10); },
+  async comment(it, eq){ kom.set({...kom.get(), [it.Kodas]:eq.Pastabos}); },
   async add(f, m){ newStore.set([...newStore.get(), f]); store.set([{f:m, eq:{AtsakingasTekstas:f.Atsakingas, Busena:f.Busena, Komentarai:f.Komentarai}, when:new Date().toISOString()}, ...store.get()]); return 'n'+Date.now(); },
   async move(it, f, eq){ store.set([{f, eq:{...eq, AtsakingasTekstas:eq.AtsakingasTekstas, Busena:eq.Busena}, when:new Date().toISOString()}, ...store.get()]); }
 };
@@ -153,7 +157,9 @@ async function openItem(t){
     <p class="note">${esc(it.Kodas)}${it.Org?' · '+esc(it.Org):''}</p><h1 style="margin:4px 0 4px">${esc(typeOf(it))}</h1>
     <p style="font-size:18px;margin:0 0 14px">${esc(it.Aprasas)}</p>
     <div class="card"><span class="st ${esc(it.Busena)}">${esc(it.Busena)}</span>
-      <dl>${[['Įrenginio nr.',it.Kodas],['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Pirkimo data',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}${it.Pastabos?`<dt>Pastabos</dt><dd>${esc(it.Pastabos)}</dd>`:''}</dl></div>
+      <dl>${[['Įrenginio nr.',it.Kodas],['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Pirkimo data',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}</dl>
+      <label for="kom2">Komentaras</label><textarea id="kom2" rows="2">${esc(it.Pastabos||'')}</textarea>
+      <p style="margin:8px 0 0"><button id="komsave" hidden>Išsaugoti komentarą</button></p></div>
     <div class="acts">
       <button class="pri" data-a="perduoti" ${off?'disabled':''}>Perduoti kitam</button>
       <button data-a="grazinti" ${off||it.Busena==='IT sandėlyje'?'disabled':''}>Grąžinti į IT</button>
@@ -162,6 +168,10 @@ async function openItem(t){
     <h2>Judėjimų istorija</h2><ul class="tl" id="hist"><li class="note">Kraunama…</li></ul>
     <p><button id="back">Atgal</button></p>`;
   $('back').onclick = home;
+  $('kom2').oninput = () => { $('komsave').hidden = $('kom2').value.trim() === String(it.Pastabos||'').trim(); };
+  $('komsave').onclick = async () => { const v = $('kom2').value.trim(); $('komsave').disabled = true;
+    try { await db.comment(it, {Pastabos:v, Komentarai:withStatus(v, it.Busena)}); it.Pastabos = v; it.Komentarai = withStatus(v, it.Busena); $('komsave').hidden = true; toast('Komentaras išsaugotas.'); }
+    catch(e){ toast('Nepavyko: '+e.message); } finally { $('komsave').disabled = false; } };
   for(const b of document.querySelectorAll('[data-a]')) b.onclick = () => startMove(b.dataset.a);
   try {
     const h = await db.history(it.Kodas);
@@ -232,18 +242,18 @@ async function saveNew(e){
 /* ---------- QR skenavimas ---------- */
 let scanner;
 async function startScan(){
-  show('scan'); $('scanmsg').textContent='Laikykite lipduką kameros rėmelyje.';
+  show('scan'); $('scanmsg').textContent='';
   try {
     scanner = new Html5Qrcode('reader');
     await scanner.start({facingMode:'environment'}, {fps:10, qrbox:{width:230,height:230}}, txt => { stopScan(); found(txt); });
-  } catch(e){ scanner = null; $('scanmsg').textContent = 'Kamera nepasiekiama šioje naršyklėje. Spauskite „Nufotografuoti kodą“.'; }
+  } catch(e){ scanner = null; $('scanmsg').textContent = 'Kamera nepasiekiama.'; }
 }
 async function stopScan(){ if(scanner){ try{ await scanner.stop(); scanner.clear(); }catch{} scanner=null; } }
 function found(txt){ const it = find(txt); if(it) openItem(it.Kodas); else { toast(`Kodas „${txt}“ dar neregistruotas. Užregistruokite naują įrenginį.`); openNew(/^IT-\d+$/i.test(txt.trim()) ? txt.trim().toUpperCase() : ''); } }
 async function scanPhoto(f){
   if(!f) return;
   try { const t = await new Html5Qrcode('reader-file').scanFile(f, false); await stopScan(); found(t); }
-  catch { $('scanmsg').textContent = 'Nuotraukoje QR kodo neradau. Pabandykite iš arčiau ir ryškiau.'; }
+  catch { $('scanmsg').textContent = 'QR kodo nerasta.'; }
   $('photo').value='';
 }
 

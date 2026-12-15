@@ -74,9 +74,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   </section>
 
   <section id="v-home" hidden>
-    <button class="big pri" id="scan">Skenuoti QR kodą<span>nukreipkite telefono kamerą į lipduką</span></button>
+    <button class="big pri" id="scan">Skenuoti QR kodą</button>
     <p><button id="addnew" style="width:100%">+ Užregistruoti naują įrenginį</button></p>
-    <label for="q">Arba ieškokite pagal įrenginio nr., turto nr., inventoriaus nr., aprašą ar darbuotoją</label>
+    <label for="q">Paieška</label>
     <input id="q" type="search" autocomplete="off" placeholder="pvz. monitorius, Dell, Pavardė, IT-00001">
     <div class="filters"><select id="typ" aria-label="Tipas"></select><select id="org" aria-label="Organizacija" hidden></select></div>
     <p id="cnt" class="note"></p>
@@ -89,7 +89,7 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   <section id="v-scan" hidden>
     <h1>Skenavimas</h1>
     <div id="reader"></div>
-    <p id="scanmsg" class="note">Laikykite lipduką kameros rėmelyje.</p>
+    <p id="scanmsg" class="note"></p>
     <div class="row">
       <div class="btn file">Nufotografuoti kodą<input type="file" id="photo" accept="image/*" capture="environment"></div>
       <button id="scanstop">Atgal</button>
@@ -133,9 +133,8 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 
   <section id="v-admin" hidden>
     <h1>Nustatymai</h1>
-    <p>Vienkartiniai paruošimo veiksmai. Reikia SharePoint svetainės savininko teisių.</p>
     <h2>Judėjimų sąrašas</h2>
-    <p class="note">Įrangos sąrašas jau yra svetainėje <span id="a-site"></span>. Jei sąrašo „Judejimai“ dar nėra, šis mygtukas jį sukurs su reikiamais stulpeliais.</p>
+    <p class="note"><span id="a-site"></span></p>
     <button id="mklists">Sukurti „Judejimai“ sąrašą</button>
     <p id="a-log" class="note"></p>
     <p><a href="#">Atgal</a></p>
@@ -143,9 +142,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 </main>
 <div id="toast" role="status"></div>
 
-<script src="config.js?v=1797334080"></script>
+<script src="config.js?v=1797335243"></script>
 <script src="lib/msal-browser.min.js"></script>
 <script src="lib/html5-qrcode.min.js"></script>
-<script src="app.js?v=1797334080"></script>
+<script src="app.js?v=1797335243"></script>
 </body>
 </html>
