@@ -25,7 +25,7 @@ const byWhen = (a,b) => String(b.when).localeCompare(String(a.when));
 /* ---------- Duomenų sluoksnis: SharePoint per Microsoft Graph ---------- */
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const SCOPES = ['Sites.ReadWrite.All','User.Read'];
-let msalApp, siteId, listIds = {};
+let msalApp, siteId, listIds = {}, cols = {};
 
 async function token(scopes = SCOPES){
   const account = msalApp.getActiveAccount();
@@ -47,9 +47,11 @@ const SP = {
     siteId = (await g(`/sites/${C.siteHost}:${C.sitePath}`)).id;
     const ls = await g(`/sites/${siteId}/lists?$select=id,name,displayName`);
     for(const l of ls.value){ listIds[l.displayName] = l.id; listIds[l.name] = l.id; }
+    for(const n of [C.equipmentList, C.movementsList]) if(listIds[n]){ try { cols[n] = new Set((await g(`/sites/${siteId}/lists/${listIds[n]}/columns?$select=name`)).value.map(c=>c.name)); } catch {} }
   },
+  only(n, f){ const c = cols[n]; return c ? Object.fromEntries(Object.entries(f).filter(([k])=>c.has(k))) : f; },
   L(name){ const id = listIds[name]; if(!id) throw new Error(`Nerastas SharePoint sąrašas „${name}“. Atidarykite Nustatymus.`); return `/sites/${siteId}/lists/${id}/items`; },
-  async all(){ return (await pages(this.L(C.equipmentList)+'?$expand=fields&$top=999')).map(x=>normItem({...x.fields, Kodas:x.fields.Title}, x.id)); },
+  async all(){ return (await pages(this.L(C.equipmentList)+'?$expand=fields&$top=999')).map(x=>normItem({...x.fields, Kodas:x.fields.Kodas || x.fields.Title}, x.id)); },
   async history(t){
     const r = await pages(this.L(C.movementsList)+`?$expand=fields&$filter=fields/Kodas eq '${t.replace(/'/g,"''")}'&$top=200`);
     return r.map(spMove).sort(byWhen);
@@ -61,8 +63,8 @@ const SP = {
     return r.map(spMove).sort(byWhen).slice(0,10);
   },
   async move(it, m, eq){
-    await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:m})});
-    await g(this.L(C.equipmentList)+`/${it.id}/fields`, {method:'PATCH', body:JSON.stringify(eq)});
+    await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:this.only(C.movementsList, m)})});
+    await g(this.L(C.equipmentList)+`/${it.id}/fields`, {method:'PATCH', body:JSON.stringify(this.only(C.equipmentList, eq))});
   }
 };
 
@@ -151,7 +153,8 @@ async function saveMove(e){
   if(action==='nurasyti' && $('why').value.startsWith('Kita') && !$('kom').value.trim()){ $('m-err').textContent='Įrašykite priežastį komentare.'; return; }
   const kom = $('kom').value.trim(), why = action==='nurasyti' ? $('why').value : '';
   const now = new Date().toISOString();
-  const m = {Title:'J-'+now.replace(/\D/g,'').slice(0,14), Kodas:it.Kodas, Turtas:it.Turtas||'', ...(it.Org?{Organizacija:it.Org}:{}), Aprasas:it.Aprasas||'', InvNr:it.InvNr||'', JudejimoTipas:A.type,
+  const nr = 'J-'+now.replace(/\D/g,'').slice(0,14);
+  const m = {Title:nr, Nr:nr, Kodas:it.Kodas, Turtas:it.Turtas||'', ...(it.Org?{Organizacija:it.Org}:{}), Aprasas:it.Aprasas||'', InvNr:it.InvNr||'', JudejimoTipas:A.type,
     AnkstesnisAtsakingasTekstas:it.Atsakingas||'', NaujasAtsakingasTekstas:kam, JudejimoData:now,
     Priezastis:[why,kom].filter(Boolean).join('. '), PranestaBuhalterijai:false};
   const eq = {AtsakingasTekstas:kam || it.Atsakingas || '', Busena:A.status, ...(action==='nurasyti'?{NurasymoPriezastis:m.Priezastis}:{})};
