@@ -71,6 +71,7 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 
   <section id="v-home" hidden>
     <button class="big pri" id="scan">Skenuoti QR kodą<span>nukreipkite telefono kamerą į lipduką</span></button>
+    <p><button id="addnew" style="width:100%">+ Užregistruoti naują įrenginį</button></p>
     <label for="q">Arba ieškokite pagal įrenginio nr., turto nr., inventoriaus nr., aprašą ar darbuotoją</label>
     <input id="q" type="search" autocomplete="off" placeholder="pvz. IT-00001, 1240000393, 24KOM00480, Dell, Pavardė">
     <select id="org" aria-label="Organizacija" style="margin-top:10px" hidden></select>
@@ -93,6 +94,22 @@ dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   </section>
 
   <section id="v-item" hidden></section>
+
+  <section id="v-new" hidden>
+    <h1>Naujas įrenginys</h1>
+    <form id="nform">
+      <label for="n-kodas">Įrenginio nr. (QR kodas)</label><input id="n-kodas" autocomplete="off">
+      <label for="n-daiktas">Daiktas</label><input id="n-daiktas" autocomplete="off" placeholder="pvz. Dell Latitude 5550, s/n ABC123">
+      <label for="n-atsak">Atsakingas</label><input id="n-atsak" list="people2" autocomplete="off" placeholder="tuščia = IT sandėlis">
+      <datalist id="people2"></datalist>
+      <div class="row"><div><label for="n-org">Organizacija</label><select id="n-org"></select></div>
+      <div><label for="n-data">Pirkimo data</label><input id="n-data" type="date"></div></div>
+      <label for="n-turtas">Turto nr. (apskaitos, jei žinomas)</label><input id="n-turtas" inputmode="numeric" autocomplete="off">
+      <label for="n-kom">Komentarai</label><textarea id="n-kom" rows="2"></textarea>
+      <p id="n-err" class="err"></p>
+      <div class="row"><button type="submit" class="pri" id="nsave">Užregistruoti</button><button type="button" id="ncancel">Atšaukti</button></div>
+    </form>
+  </section>
 
   <section id="v-move" hidden>
     <h1 id="m-title"></h1>

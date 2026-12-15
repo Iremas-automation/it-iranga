@@ -17,7 +17,7 @@ function show(v){ for(const s of document.querySelectorAll('main>section')) s.hi
 
 /* Laukų pavadinimai sutampa su SharePoint sąrašų schema (/sharepoint/sukurti_sarasus.ps1). */
 const normItem = (f, id) => ({id, Kodas:f.Kodas||'', Org:f.Organizacija||'', Turtas:f.Turtas||'', TurtoKlase:f.TurtoKlase, KastuCentras:f.KastuCentras, Aprasas:f.Aprasas||f.Daiktas||'', Tipas:f.Tipas, TurtoRusis:f.TurtoRusis, InvNr:f.InvNr, SerijosNr:f.SerijosNr,
-  Atsakingas:f.AtsakingasTekstas || (typeof f.Atsakingas==='string' ? f.Atsakingas : ''), Busena:f.Busena || statusOf(f.Komentarai), Vieta:f.Vieta, KapData:f.KapitalizacijosData,
+  Atsakingas:f.AtsakingasTekstas || (typeof f.Atsakingas==='string' ? f.Atsakingas : ''), Busena:f.Busena || statusOf(f.Komentarai), Vieta:f.Vieta, KapData:f.KapitalizacijosData || f.PirkimoData,
   NurasymoPriezastis:f.NurasymoPriezastis, Pastabos:f.Pastabos ?? stripStatus(f.Komentarai), Komentarai:f.Komentarai});
 /* Minimalus sąrašas neturi Busena stulpelio: būsena rašoma Komentarai pradžioje, pvz. „Laukia nurašymo: ...“ */
 function statusOf(k){ k = String(k||''); return STATUS.find(s=>s!=='Naudojamas' && k.toLowerCase().startsWith(s.toLowerCase())) || 'Naudojamas'; }
@@ -70,22 +70,29 @@ const SP = {
   async move(it, m, eq){
     await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:this.only(C.movementsList, m)})});
     await g(this.L(C.equipmentList)+`/${it.id}/fields`, {method:'PATCH', body:JSON.stringify(this.only(C.equipmentList, eq))});
+  },
+  async add(f, m){
+    const r = await g(this.L(C.equipmentList), {method:'POST', body:JSON.stringify({fields:this.only(C.equipmentList, f)})});
+    await g(this.L(C.movementsList), {method:'POST', body:JSON.stringify({fields:this.only(C.movementsList, m)})});
+    return r.id;
   }
 };
 
 /* ---------- DEMO: duomenys iš demo-data.json, nauji judėjimai tik šioje naršyklėje ---------- */
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('demoMoves2')||'[]'); }catch{ return []; } }, set(v){ try{ localStorage.setItem('demoMoves2', JSON.stringify(v)); }catch{} } };
 let demo;
+const newStore = { get(){ try{ return JSON.parse(localStorage.getItem('demoNew')||'[]'); }catch{ return []; } }, set(v){ try{ localStorage.setItem('demoNew', JSON.stringify(v)); }catch{} } };
 const DM = {
   async init(){ const r = await fetch('demo-data.json'); if(!r.ok) throw new Error('programa dar nesukonfigūruota: įrašykite clientId ir tenantId faile config.js (žr. README)'); demo = await r.json(); },
   async all(){
-    const map = Object.fromEntries(demo.iranga.map((x,i)=>[x.Kodas, normItem(x, String(i))]));
+    const map = Object.fromEntries([...demo.iranga, ...newStore.get()].map((x,i)=>[x.Kodas, normItem(x, String(i))]));
     for(const m of store.get().slice().reverse()){ const it = map[m.f.Kodas]; if(it){ it.Atsakingas = m.eq.AtsakingasTekstas; it.Busena = m.eq.Busena; it.Komentarai = m.eq.Komentarai; if(m.eq.NurasymoPriezastis) it.NurasymoPriezastis = m.eq.NurasymoPriezastis; } }
     return Object.values(map);
   },
   moves(){ return [...store.get().map(m=>normMove(m.f, m.when, user)), ...demo.judejimai.map(f=>normMove(f))]; },
   async history(t){ return this.moves().filter(m=>m.Kodas===t).sort(byWhen); },
   async recent(){ return store.get().map(m=>normMove(m.f, m.when, user)).slice(0,10); },
+  async add(f, m){ newStore.set([...newStore.get(), f]); store.set([{f:m, eq:{AtsakingasTekstas:f.Atsakingas, Busena:f.Busena, Komentarai:f.Komentarai}, when:new Date().toISOString()}, ...store.get()]); return 'n'+Date.now(); },
   async move(it, f, eq){ store.set([{f, eq:{...eq, AtsakingasTekstas:eq.AtsakingasTekstas, Busena:eq.Busena}, when:new Date().toISOString()}, ...store.get()]); }
 };
 const db = DEMO ? DM : SP;
@@ -125,7 +132,7 @@ async function openItem(t){
     <p class="note">Įrenginio nr.${it.Org?' · '+esc(it.Org):''}</p><div class="id">${esc(it.Kodas)}</div>
     <h1 style="font-size:24px;margin-top:10px">${esc(it.Aprasas)}</h1>
     <div class="card"><span class="st ${esc(it.Busena)}">${esc(it.Busena)}</span>
-      <dl>${[['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Kapitalizuota',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}${it.Pastabos?`<dt>Pastabos</dt><dd>${esc(it.Pastabos)}</dd>`:''}</dl></div>
+      <dl>${[['Turto nr.',it.Turtas],['Atsakingas',it.Atsakingas||'—'],['Inventoriaus nr.',it.InvNr],['Serijos nr.',it.SerijosNr],['Tipas',[it.Tipas,it.TurtoRusis].filter(Boolean).join(', ')],['Vieta',it.Vieta],['Pirkimo data',String(it.KapData||'').slice(0,10)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${it.NurasymoPriezastis?`<dt>Nurašymo priežastis</dt><dd>${esc(it.NurasymoPriezastis)}</dd>`:''}${it.Pastabos?`<dt>Pastabos</dt><dd>${esc(it.Pastabos)}</dd>`:''}</dl></div>
     <div class="acts">
       <button class="pri" data-a="perduoti" ${off?'disabled':''}>Perduoti kitam</button>
       <button data-a="grazinti" ${off||it.Busena==='IT sandėlyje'?'disabled':''}>Grąžinti į IT</button>
@@ -172,6 +179,35 @@ async function saveMove(e){
   finally { $('msave').disabled = false; }
 }
 
+/* ---------- Naujas įrenginys ---------- */
+function nextCode(){ const n = Math.max(0, ...items.map(i=>+(/^IT-(\d+)$/.exec(i.Kodas)||[])[1]||0)); return 'IT-'+String(n+1).padStart(5,'0'); }
+function openNew(code){
+  show('new'); $('n-err').textContent='';
+  for(const id of ['n-daiktas','n-atsak','n-turtas','n-kom','n-data']) $(id).value='';
+  $('n-kodas').value = code || nextCode();
+  const orgs = [...new Set(['Iremas','Letenerga','Projektų centras', ...items.map(i=>i.Org).filter(Boolean)])];
+  $('n-org').innerHTML = orgs.map(o=>`<option>${esc(o)}</option>`).join('');
+  $('people2').innerHTML = [...new Set(items.map(i=>i.Atsakingas).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'lt')).map(p=>`<option value="${esc(p)}">`).join('');
+}
+async function saveNew(e){
+  e.preventDefault();
+  const kodas = $('n-kodas').value.trim().toUpperCase(), daiktas = $('n-daiktas').value.trim(), atsak = $('n-atsak').value.trim() || C.itStorageName;
+  if(!/^IT-\d{5}$/.test(kodas)){ $('n-err').textContent='Įrenginio nr. turi būti formatu IT-00001.'; return; }
+  if(items.some(i=>i.Kodas===kodas)){ $('n-err').textContent=`${kodas} jau užregistruotas.`; return; }
+  if(!daiktas){ $('n-err').textContent='Įrašykite, koks tai daiktas.'; return; }
+  const data = $('n-data').value, org = $('n-org').value, status = atsak===C.itStorageName ? 'IT sandėlyje' : 'Naudojamas';
+  const kom = withStatus($('n-kom').value.trim(), status);
+  const f = {Title:kodas, Kodas:kodas, Daiktas:daiktas, Aprasas:daiktas, Atsakingas:atsak, AtsakingasTekstas:atsak, Komentarai:kom, Busena:status,
+    Turtas:$('n-turtas').value.trim(), Organizacija:org, ...(data?{PirkimoData:data+'T00:00:00Z', KapitalizacijosData:data+'T00:00:00Z'}:{})};
+  const now = new Date().toISOString(), nr = 'J-'+now.replace(/\D/g,'').slice(0,14);
+  const m = {Title:nr, Nr:nr, Kodas:kodas, Turtas:f.Turtas, Organizacija:org, Aprasas:daiktas, JudejimoTipas:'Kita', AnkstesnisAtsakingasTekstas:'',
+    NaujasAtsakingasTekstas:atsak, JudejimoData:now, Priezastis:'Užregistruotas naujas įrenginys', PranestaBuhalterijai:false};
+  $('nsave').disabled = true;
+  try { await db.add(f, m); items = await db.all(); toast(`${kodas} užregistruotas.`); openItem(kodas); }
+  catch(err){ $('n-err').textContent = 'Nepavyko išsaugoti: '+err.message; }
+  finally { $('nsave').disabled = false; }
+}
+
 /* ---------- QR skenavimas ---------- */
 let scanner;
 async function startScan(){
@@ -182,7 +218,7 @@ async function startScan(){
   } catch(e){ scanner = null; $('scanmsg').textContent = 'Kamera nepasiekiama šioje naršyklėje. Spauskite „Nufotografuoti kodą“.'; }
 }
 async function stopScan(){ if(scanner){ try{ await scanner.stop(); scanner.clear(); }catch{} scanner=null; } }
-function found(txt){ const it = find(txt); if(it) openItem(it.Kodas); else { toast(`Kodas „${txt}“ nerastas sąraše.`); home(); } }
+function found(txt){ const it = find(txt); if(it) openItem(it.Kodas); else { toast(`Kodas „${txt}“ dar neregistruotas. Užregistruokite naują įrenginį.`); openNew(/^IT-\d+$/i.test(txt.trim()) ? txt.trim().toUpperCase() : ''); } }
 async function scanPhoto(f){
   if(!f) return;
   try { const t = await new Html5Qrcode('reader-file').scanFile(f, false); await stopScan(); found(t); }
@@ -267,6 +303,9 @@ async function ready(){
 }
 $('home').onclick = home;
 $('scan').onclick = startScan;
+$('addnew').onclick = () => openNew('');
+$('nform').onsubmit = saveNew;
+$('ncancel').onclick = home;
 $('scanstop').onclick = async()=>{ await stopScan(); home(); };
 $('photo').onchange = e => scanPhoto(e.target.files[0]);
 $('q').oninput = e => search(e.target.value);
