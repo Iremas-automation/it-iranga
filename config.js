@@ -4,9 +4,9 @@
 window.APP_CONFIG = {
   clientId: "",                       // Entra ID -> App registrations -> Application (client) ID
   tenantId: "",                       // Directory (tenant) ID
-  siteHost: "IMONE.sharepoint.com",   // SharePoint adresas be https://
-  sitePath: "/sites/IT",              // SharePoint svetainės kelias
-  equipmentList: "Iranga",
+  siteHost: "achemosgrupelt.sharepoint.com", // SharePoint adresas be https://
+  sitePath: "/sites/IremasITapskaita",   // SharePoint svetainės kelias
+  equipmentList: "IT_turtas",
   movementsList: "Judejimai",
   licensesList: "Licencijos",          // licencijų ir sertifikatų sąrašas
   itStorageName: "IT sandėlis"        // kas įrašoma kaip „Atsakingas“, kai įranga grąžinama į IT

@@ -45,20 +45,25 @@ async function g(path, opt = {}, scopes){
   return r.status === 204 ? null : r.json();
 }
 async function pages(path){ let out=[], next=path; while(next){ const r=await g(next); out=out.concat(r.value); next=r['@odata.nextLink']; } return out; }
-const spMove = x => normMove(x.fields, x.createdDateTime, x.createdBy?.user?.displayName);
+const spMove = x => normMove(SP.read(C.movementsList, x.fields), x.createdDateTime, x.createdBy?.user?.displayName);
 
 const SP = {
   async init(){
     siteId = (await g(`/sites/${C.siteHost}:${C.sitePath}`)).id;
     const ls = await g(`/sites/${siteId}/lists?$select=id,name,displayName`);
     for(const l of ls.value){ listIds[l.displayName] = l.id; listIds[l.name] = l.id; }
-    for(const n of [C.equipmentList, C.movementsList]) if(listIds[n]){ try { cols[n] = new Set((await g(`/sites/${siteId}/lists/${listIds[n]}/columns?$select=name`)).value.map(c=>c.name)); } catch {} }
+    for(const n of [C.equipmentList, C.movementsList]) if(listIds[n]){ try { const v = (await g(`/sites/${siteId}/lists/${listIds[n]}/columns?$select=name,displayName`)).value;
+      cols[n] = {names:new Set(v.map(c=>c.name)), byDisp:new Map(v.map(c=>[c.displayName,c.name])), list:v}; } catch {} }
   },
-  only(n, f){ const c = cols[n]; if(!c) return f; return Object.fromEntries(Object.entries(f).filter(([k])=>c.has(k) && !(k==='Atsakingas' && c.has('AtsakingasTekstas')) && !(k==='Komentarai' && c.has('Busena')))); },
+  /* Sąrašai, sukurti „From Excel“, turi vidinius vardus field_1, field_2…: stulpelius atpažįstame ir pagal rodomą pavadinimą. */
+  col(n, k){ const c = cols[n]; if(!c) return k; return c.names.has(k) ? k : c.byDisp.get(k); },
+  read(n, f){ const c = cols[n]; if(!c) return f; const o = {...f}; for(const x of c.list) if(f[x.name]!==undefined && x.displayName!==x.name && o[x.displayName]===undefined) o[x.displayName] = f[x.name]; return o; },
+  only(n, f){ const c = cols[n]; if(!c) return f; const has = k => !!this.col(n,k);
+    return Object.fromEntries(Object.entries(f).filter(([k])=>has(k) && !(k==='Atsakingas' && has('AtsakingasTekstas')) && !(k==='Komentarai' && has('Busena'))).map(([k,v])=>[this.col(n,k),v])); },
   L(name){ const id = listIds[name]; if(!id) throw new Error(`Nerastas SharePoint sąrašas „${name}“. Atidarykite Nustatymus.`); return `/sites/${siteId}/lists/${id}/items`; },
-  async all(){ return (await pages(this.L(C.equipmentList)+'?$expand=fields&$top=999')).map(x=>normItem({...x.fields, Kodas:x.fields.Kodas || x.fields.Title}, x.id)); },
+  async all(){ return (await pages(this.L(C.equipmentList)+'?$expand=fields&$top=999')).map(x=>{ const f = this.read(C.equipmentList, x.fields); return normItem({...f, Kodas:f.Kodas || f.Title}, x.id); }); },
   async history(t){
-    const r = await pages(this.L(C.movementsList)+`?$expand=fields&$filter=fields/Kodas eq '${t.replace(/'/g,"''")}'&$top=200`);
+    const r = await pages(this.L(C.movementsList)+`?$expand=fields&$filter=fields/${this.col(C.movementsList,'Kodas')||'Kodas'} eq '${t.replace(/'/g,"''")}'&$top=200`);
     return r.map(spMove).sort(byWhen);
   },
   async recent(){
