@@ -19,10 +19,10 @@ function show(v){ for(const s of document.querySelectorAll('main>section')) s.hi
 const normItem = (f, id) => ({id, Kodas:f.Kodas||'', Org:f.Organizacija||'', Turtas:f.Turtas||'', TurtoKlase:f.TurtoKlase, KastuCentras:f.KastuCentras, Aprasas:f.Aprasas||f.Daiktas||'', Tipas:f.Tipas, TurtoRusis:f.TurtoRusis, InvNr:f.InvNr, SerijosNr:f.SerijosNr,
   Atsakingas:f.AtsakingasTekstas || (typeof f.Atsakingas==='string' ? f.Atsakingas : ''), Busena:f.Busena || statusOf(f.Komentarai), Vieta:f.Vieta, KapData:f.KapitalizacijosData,
   NurasymoPriezastis:f.NurasymoPriezastis, Pastabos:f.Pastabos ?? stripStatus(f.Komentarai), Komentarai:f.Komentarai});
-/* Minimalus sąrašas neturi Busena stulpelio: būsena rašoma Komentarai pradžioje, pvz. „Laukia nurašymo. ...“ */
+/* Minimalus sąrašas neturi Busena stulpelio: būsena rašoma Komentarai pradžioje, pvz. „Laukia nurašymo: ...“ */
 function statusOf(k){ k = String(k||''); return STATUS.find(s=>s!=='Naudojamas' && k.toLowerCase().startsWith(s.toLowerCase())) || 'Naudojamas'; }
 function stripStatus(k){ k = String(k||''); const s = statusOf(k); return s==='Naudojamas' ? k : k.slice(s.length).replace(/^[\s.:;,–-]+/,''); }
-function withStatus(k, s){ const rest = stripStatus(k); return s==='Naudojamas' ? rest : [s, rest].filter(Boolean).join('. '); }
+function withStatus(k, s){ const rest = stripStatus(k); return s==='Naudojamas' ? rest : [s, rest].filter(Boolean).join(': '); }
 const normMove = (f, created, by) => ({Kodas:f.Kodas, Turtas:f.Turtas, Veiksmas:f.JudejimoTipas, IsKo:f.AnkstesnisAtsakingasTekstas, Kam:f.NaujasAtsakingasTekstas,
   Priezastis:f.Priezastis, when:f.JudejimoData || created || '', Atliko:by || f.Atliko || ''});
 const byWhen = (a,b) => String(b.when).localeCompare(String(a.when));
