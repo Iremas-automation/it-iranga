@@ -70,7 +70,7 @@ const SP = {
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('demoMoves2')||'[]'); }catch{ return []; } }, set(v){ try{ localStorage.setItem('demoMoves2', JSON.stringify(v)); }catch{} } };
 let demo;
 const DM = {
-  async init(){ demo = await (await fetch('demo-data.json')).json(); },
+  async init(){ const r = await fetch('demo-data.json'); if(!r.ok) throw new Error('programa dar nesukonfigūruota: įrašykite clientId ir tenantId faile config.js (žr. README)'); demo = await r.json(); },
   async all(){
     const map = Object.fromEntries(demo.iranga.map((x,i)=>[x.Kodas, normItem(x, String(i))]));
     for(const m of store.get().slice().reverse()){ const it = map[m.f.Kodas]; if(it){ it.Atsakingas = m.eq.AtsakingasTekstas; it.Busena = m.eq.Busena; if(m.eq.NurasymoPriezastis) it.NurasymoPriezastis = m.eq.NurasymoPriezastis; } }
