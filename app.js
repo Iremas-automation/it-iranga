@@ -286,7 +286,7 @@ function route(){ if(location.hash==='#nustatymai'){ show('admin'); $('a-site').
 async function ready(){
   $('who').textContent = user; $('logout').hidden = DEMO;
   try { await Promise.all([db.init(), loadTypes()]); items = await db.all(); }
-  catch(e){ $('boot').hidden=false; $('boot').innerHTML = `<span class="err">Nepavyko pasiekti duomenų: ${esc(e.message)}</span> <a href="#nustatymai">Nustatymai</a>`; }
+  catch(e){ $('boot').hidden=false; $('boot').innerHTML = `<span class="err">Nepavyko pasiekti duomenų: ${esc(e.message)}</span>`; }
   window.LIC?.ready();
   const t = new URLSearchParams(location.search).get('t');
   if(location.hash==='#nustatymai' || location.hash==='#licencijos') route(); else if(t) openItem(t); else home();
