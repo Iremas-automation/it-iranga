@@ -166,9 +166,10 @@ async function makeList(log){
   const ls = await A.sp(`/lists?$select=Id,Title&$filter=Hidden eq false`);
   if(ls.value.some(l=>l.Title===LIST)){ log(`Sąrašas „${LIST}“ jau yra.`); return; }
   log(`Kuriamas „${LIST}“…`);
-  const l = await A.sp('/lists', {method:'POST', body:JSON.stringify({Title:LIST, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
-  for(const xml of COLS) await A.sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
-  try { await A.sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Pavadinimas'})}); } catch {}
+  const MG = {scopes:[`https://${C.siteHost}/AllSites.Manage`]};
+  const l = await A.sp('/lists', {...MG, method:'POST', body:JSON.stringify({Title:LIST, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
+  for(const xml of COLS) await A.sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {...MG, method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
+  try { await A.sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {...MG, method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Pavadinimas'})}); } catch {}
   await A.SP.init(); await A.SP.loadCols(LIST);
   loaded = null; lics = []; summary();
   log(`Sąrašas „${LIST}“ sukurtas.`);
