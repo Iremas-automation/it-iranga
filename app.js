@@ -201,7 +201,7 @@ async function saveNew(e){
     Turtas:$('n-turtas').value.trim(), Organizacija:org, ...(data?{PirkimoData:data+'T00:00:00Z', KapitalizacijosData:data+'T00:00:00Z'}:{})};
   const now = new Date().toISOString(), nr = 'J-'+now.replace(/\D/g,'').slice(0,14);
   const m = {Title:nr, Nr:nr, Kodas:kodas, Turtas:f.Turtas, Organizacija:org, Aprasas:daiktas, JudejimoTipas:'Kita', AnkstesnisAtsakingasTekstas:'',
-    NaujasAtsakingasTekstas:atsak, JudejimoData:now, Priezastis:'Užregistruotas naujas įrenginys', PranestaBuhalterijai:false};
+    NaujasAtsakingasTekstas:atsak, JudejimoData:now, Priezastis:'Užregistruotas naujas įrenginys' /* NEKEISTI: pagal šį tekstą pranešimų srautas praleidžia įrašą */, PranestaBuhalterijai:false};
   $('nsave').disabled = true;
   try { await db.add(f, m); items = await db.all(); toast(`${kodas} užregistruotas.`); openItem(kodas); }
   catch(err){ $('n-err').textContent = 'Nepavyko išsaugoti: '+err.message; }
