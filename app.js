@@ -42,7 +42,7 @@ async function token(scopes = SCOPES){
 /* sp('/lists?...') -> JSON (odata=nometadata). Kelias santykinis nuo .../_api/web arba pilnas URL. */
 async function sp(path, opt = {}){
   const url = path.startsWith('http') ? path : WEB + path;
-  const r = await fetch(url, {...opt, headers:{Authorization:'Bearer '+await token(), Accept:'application/json;odata=nometadata',
+  const r = await fetch(url, {...opt, headers:{Authorization:'Bearer '+await token(opt.scopes), Accept:'application/json;odata=nometadata',
     'Content-Type':'application/json;odata=nometadata', ...(opt.headers||{})}});
   if(!r.ok){ let m = r.status+''; try{ const j = await r.json(); m += ' '+(j['odata.error']?.message?.value || j.error?.message?.value || j.error?.message || ''); }catch{} throw new Error(m); }
   if(r.status === 204) return null; const t = await r.text(); return t ? JSON.parse(t) : null;
@@ -246,10 +246,11 @@ async function makeLists(){
   if(!listIds[C.equipmentList]) alog(`Įrangos sąrašo „${C.equipmentList}“ nėra: sukurkite jį SharePoint iš Excel.`);
   if(listIds[C.movementsList]){ alog(`Sąrašas „${C.movementsList}“ jau yra.`); return; }
   alog(`Kuriamas „${C.movementsList}“…`);
-  const l = await sp('/lists', {method:'POST', body:JSON.stringify({Title:C.movementsList, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
+  const MG = {scopes:[`${SPROOT}/AllSites.Manage`]};
+  const l = await sp('/lists', {...MG, method:'POST', body:JSON.stringify({Title:C.movementsList, BaseTemplate:100, AllowContentTypes:true, ContentTypesEnabled:false})});
   listIds[C.movementsList] = l.Id;
-  for(const xml of MV_FIELDS) await sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
-  try { await sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Nr', Required:false})}); } catch {}
+  for(const xml of MV_FIELDS) await sp(`/lists(guid'${l.Id}')/fields/createfieldasxml`, {...MG, method:'POST', body:JSON.stringify({parameters:{SchemaXml:xml, Options:8}})});
+  try { await sp(`/lists(guid'${l.Id}')/fields/getbyinternalnameortitle('Title')`, {...MG, method:'POST', headers:{'X-HTTP-Method':'MERGE','IF-MATCH':'*'}, body:JSON.stringify({Title:'Nr', Required:false})}); } catch {}
   await SP.loadCols(C.movementsList);
   alog(`Sąrašas „${C.movementsList}“ sukurtas.`);
 }
