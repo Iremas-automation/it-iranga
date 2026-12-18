@@ -7,6 +7,7 @@ Paprastas web puslapis telefonui ir kompiuteriui. Prisijungiama įmonės Microso
 - QR kodo skenavimas telefono kamera. Jei kamera nepasiekiama, galima nufotografuoti lipduką.
 - Paieška pagal įrenginio nr. (IT-00001), turto nr., inventoriaus nr., aprašą, darbuotoją ar serijos nr.
 - Įrenginio kortelė su būsena, atsakingu ir judėjimų istorija.
+- **Peržiūra** (`#perziura`, skiltis antraštėje): visos įrangos lentelė su filtrais (organizacija, tipas, būsena, atsakingas, pirkimo metai, paieška), rodikliai ir diagramos. Paspaudus diagramos stulpelį ar rodiklį jis tampa filtru. Atrinktą sąrašą galima atsisiųsti CSV (Excel).
 - Trys veiksmai: **Perduoti kitam**, **Grąžinti į IT**, **Nurašyti**. Kiekvienas įrašomas į `Judejimai` (su `PranestaBuhalterijai = Ne`), o `Iranga` atnaujinamas atsakingas ir būsena. Pranešimą buhalterijai siunčia Power Automate srautas (atskiras darbas).
 - Nustatymų puslapis (`#nustatymai`): sukuria abu sąrašus ir importuoja įrangą iš `sharepoint/Importas_SharePoint_Iranga.csv`. Tai alternatyva PowerShell skriptui.
 

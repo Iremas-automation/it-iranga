@@ -22,7 +22,9 @@ const typeOf = it => it.Tipas || TIPAI[it.Kodas] || (KW.find(([r])=>r.test(Strin
 async function loadTypes(){ try { const r = await fetch('tipai.json'); if(r.ok) TIPAI = await r.json(); } catch {} }
 
 function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.display='none',3500); }
-function show(v){ for(const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-'+v; $('boot').hidden = true; window.scrollTo(0,0); }
+function show(v){ for(const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-'+v; $('boot').hidden = true; window.scrollTo(0,0);
+  document.body.classList.toggle('wide', v==='perz'); $('t-home').classList.toggle('on', v!=='perz'); $('t-perz').classList.toggle('on', v==='perz'); }
+const fromPerz = () => location.hash==='#perziura';
 
 /* Laukų pavadinimai sutampa su SharePoint sąrašų schema (/sharepoint/sukurti_sarasus.ps1). */
 const normItem = (f, id) => ({id, Kodas:f.Kodas||'', Org:f.Organizacija||'', Turtas:f.Turtas||'', TurtoKlase:f.TurtoKlase, KastuCentras:f.KastuCentras, Aprasas:f.Aprasas||f.Daiktas||'', Tipas:f.Tipas, TurtoRusis:f.TurtoRusis, InvNr:f.InvNr, SerijosNr:f.SerijosNr,
@@ -124,6 +126,7 @@ function mv(m, withItem){
   <div class="s">${esc(fmt(m.when))} · ${esc(m.Atliko)}</div></li>`;
 }
 async function home(){
+  if(fromPerz()) history.replaceState(null, '', location.pathname+location.search);
   show('home'); $('q').value=''; $('res').innerHTML='';
   const orgs=[...new Set(items.map(i=>i.Org).filter(Boolean))].sort(); $('org').hidden = orgs.length<2;
   if($('org').options.length!==orgs.length+1) $('org').innerHTML='<option value="">Visos organizacijos</option>'+orgs.map(o=>`<option>${esc(o)}</option>`).join('');
@@ -167,7 +170,7 @@ async function openItem(t){
     </div>
     <h2>Judėjimų istorija</h2><ul class="tl" id="hist"><li class="note">Kraunama…</li></ul>
     <p><button id="back">Atgal</button></p>`;
-  $('back').onclick = home;
+  $('back').onclick = () => fromPerz() ? window.PERZ.open() : home();
   $('kom2').oninput = () => { $('komsave').hidden = $('kom2').value.trim() === String(it.Pastabos||'').trim(); };
   $('komsave').onclick = async () => { const v = $('kom2').value.trim(); $('komsave').disabled = true;
     try { await db.comment(it, {Pastabos:v, Komentarai:withStatus(v, it.Busena)}); it.Pastabos = v; it.Komentarai = withStatus(v, it.Busena); $('komsave').hidden = true; toast('Komentaras išsaugotas.'); }
@@ -282,16 +285,18 @@ async function makeLists(){
 }
 
 /* ---------- Paleidimas ---------- */
-function route(){ if(location.hash==='#nustatymai'){ show('admin'); $('a-site').textContent = DEMO ? '(DEMO)' : C.siteHost+C.sitePath; } else if(location.hash==='#licencijos') window.LIC?.open(); else if(!$('v-home').hidden || !$('v-admin').hidden || !$('v-lic').hidden) home(); }
+function route(){ if(location.hash==='#nustatymai'){ show('admin'); $('a-site').textContent = DEMO ? '(DEMO)' : C.siteHost+C.sitePath; } else if(location.hash==='#licencijos') window.LIC?.open(); else if(fromPerz()) window.PERZ?.open(); else if(!$('v-home').hidden || !$('v-admin').hidden || !$('v-lic').hidden || !$('v-perz').hidden) home(); }
 async function ready(){
   $('who').textContent = user; $('logout').hidden = DEMO;
   try { await Promise.all([db.init(), loadTypes()]); items = await db.all(); }
   catch(e){ $('boot').hidden=false; $('boot').innerHTML = `<span class="err">Nepavyko pasiekti duomenų: ${esc(e.message)}</span>`; }
   window.LIC?.ready();
   const t = new URLSearchParams(location.search).get('t');
-  if(location.hash==='#nustatymai' || location.hash==='#licencijos') route(); else if(t) openItem(t); else home();
+  if(location.hash==='#nustatymai' || location.hash==='#licencijos' || fromPerz()) route(); else if(t) openItem(t); else home();
 }
 $('home').onclick = home;
+$('t-home').onclick = home;
+$('t-perz').onclick = () => { if(fromPerz()) window.PERZ.open(); else location.hash = '#perziura'; };
 $('scan').onclick = startScan;
 $('addnew').onclick = () => openNew('');
 $('nform').onsubmit = saveNew;
@@ -308,7 +313,7 @@ $('mcancel').onclick = () => openItem(current.Kodas);
 $('mklists').onclick = () => makeLists().catch(e=>alog('Klaida: '+e.message));
 window.addEventListener('hashchange', route);
 /* Licencijų skydeliui (licencijos.js) */
-window.APP = {DEMO, sp, pages, show, esc, toast, SP, WEB};
+window.APP = {DEMO, sp, pages, show, esc, toast, SP, WEB, typeOf, openItem, items:()=>items};
 
 if(DEMO){ $('demo').hidden=false; user='Demo vartotojas'; ready(); }
 else {
